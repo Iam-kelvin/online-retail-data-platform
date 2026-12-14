@@ -1,0 +1,25 @@
+# Database credentials
+.env
+.env.*
+!.env.example
+
+# Python environment
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# dbt generated files
+target/
+dbt_packages/
+logs/
+profiles.yml
+
+# Local data
+data/
+*.csv
+*.log
+
+# Editor settings
+.vscode/
+.idea/
