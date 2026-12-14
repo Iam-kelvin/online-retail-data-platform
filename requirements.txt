@@ -1,0 +1,1 @@
+pandasecho SQLAlchemyecho psycopg2-binaryecho python-dotenvecho dbt-postgres
