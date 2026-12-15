@@ -41,6 +41,18 @@ The [Python loader](src/main.py) uses one read-only source transaction. It refre
 
 The first load reads all rows. Later loads select records with an `updated_at` newer than the last saved timestamp. Missing timestamps stop the load. Hard deletes and changes that do not advance the timestamp can go undetected.
 
+### Why Python for extraction and loading?
+
+I chose Python because it gave me direct control over incremental
+loading, batch processing and error handling. SQLAlchemy manages
+database connections and transactions, while pandas handles the
+smaller catalogue tables.
+
+This approach allowed me to process large tables in batches of
+500 rows, track changes using watermarks, prevent duplicate records
+through upserts and recover from failed runs without advancing
+the watermarks prematurely.
+
 ## Run locally
 
 Use Windows Command Prompt. Start in the folder where you want to clone the repository, then run subsequent commands from the project root. The recorded run used Python 3.10.11, PostgreSQL 13, dbt Core 1.12.8 and dbt-postgres 1.11.0. You need Git, a local PostgreSQL instance, pgAdmin and authorised read-only access to the source.
