@@ -1,0 +1,56 @@
+version: 2
+
+sources:
+  - name: retail
+    schema: staging
+    description: Raw shop records loaded into the local retail_dw warehouse by the Python pipeline.
+    tables:
+      - name: categories
+        description: One row per product category.
+        columns:
+          - name: category_id
+            data_tests:
+              - not_null
+              - unique
+      - name: products
+        description: One row per product in the catalogue.
+        columns:
+          - name: product_id
+            data_tests:
+              - not_null
+              - unique
+      - name: customers
+        description: One row per registered customer ID. Email addresses can repeat.
+        columns:
+          - name: customer_id
+            data_tests:
+              - not_null
+              - unique
+      - name: addresses
+        description: One row per customer address.
+        columns:
+          - name: address_id
+            data_tests:
+              - not_null
+              - unique
+      - name: orders
+        description: One row per order header.
+        columns:
+          - name: order_id
+            data_tests:
+              - not_null
+              - unique
+      - name: order_items
+        description: One row per order line.
+        columns:
+          - name: order_item_id
+            data_tests:
+              - not_null
+              - unique
+      - name: payments
+        description: One row per payment attempt. An order can have multiple attempts.
+        columns:
+          - name: payment_id
+            data_tests:
+              - not_null
+              - unique
