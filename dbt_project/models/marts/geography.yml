@@ -1,0 +1,39 @@
+version: 2
+
+seeds:
+  - name: state_regions
+    description: >
+      Nigerian states and the Federal Capital Territory observed in retail addresses.
+      Regions follow the National Bureau of Statistics, National Nutrition and
+      Health Survey 2018.
+    columns:
+      - name: state_key
+        data_tests:
+          - unique
+          - not_null
+      - name: region
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['North Central', 'North East', 'North West', 'South East', 'South South', 'South West']
+
+models:
+  - name: dim_geography
+    description: >
+      One row per address ID. Match shipping_address_id to address_id to assign
+      an order to its shipping location. Unmapped addresses retain a null region.
+    columns:
+      - name: geography_key
+        description: Stable surrogate key derived from the address ID.
+        data_tests:
+          - unique
+          - not_null
+      - name: address_id
+        data_tests:
+          - unique
+          - not_null
+      - name: region
+        description: Nigerian geopolitical zone. A null value requires a mapping review.
+        data_tests:
+          - not_null
