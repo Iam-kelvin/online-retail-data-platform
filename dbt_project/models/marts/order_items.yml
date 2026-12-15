@@ -1,0 +1,96 @@
+version: 2
+
+models:
+  - name: int_order_lines
+    description: >
+      One row per source order item. The transaction price is multiplied by quantity
+      and discounted using percentage points. Calculations retain full precision.
+      Invalid quantities, prices or discounts produce a null net line amount.
+    columns:
+      - name: order_item_id
+        data_tests:
+          - unique
+          - not_null
+
+  - name: int_order_summary
+    description: >
+      One row per order. Line amounts and payment attempts are grouped separately
+      before joining to the order. Both complete and completed map to completed.
+    columns:
+      - name: order_id
+        data_tests:
+          - unique
+          - not_null
+      - name: order_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['completed', 'cancelled', 'pending', 'processing', 'refunded', 'shipped']
+      - name: order_gap
+        description: >
+          Recorded total less the sum of discounted lines. Null when the header
+          total is invalid, any line is invalid or there are no lines.
+      - name: reconciliation_status
+        description: Differences greater than 0.01 in either direction are flagged.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['matched', 'mismatch', 'uncheckable']
+      - name: successful_amount
+        description: Sum of successful payment records before refunds. Null if none.
+
+  - name: fact_order_items
+    description: >
+      One row per order item, including invalid lines and cancelled orders.
+      Order totals, gaps and payment amounts stay in int_order_summary.
+    columns:
+      - name: order_item_id
+        data_tests:
+          - unique
+          - not_null
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_order_summary')
+                field: order_id
+      - name: date_key
+        description: Order date in Lagos time.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: customer_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_key
+      - name: product_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_products')
+                field: product_key
+      - name: geography_key
+        description: Shipping location when an address was supplied.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_geography')
+                field: geography_key
+      - name: net_line_amount
+        description: Discounted value of a valid order line, regardless of order status.
+      - name: merchandise_revenue
+        description: >
+          Valid discounted lines of completed orders without a recorded refund.
+          Missing payment evidence is flagged separately. Header differences are
+          excluded. Round the aggregate for reporting.
+      - name: has_successful_payment
+        description: True if at least one successful payment was recorded for the order.
