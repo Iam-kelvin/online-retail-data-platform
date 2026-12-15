@@ -43,15 +43,9 @@ The first load reads all rows. Later loads select records with an `updated_at` n
 
 ### Why Python for extraction and loading?
 
-I chose Python because it gave me direct control over incremental
-loading, batch processing and error handling. SQLAlchemy manages
-database connections and transactions, while pandas handles the
-smaller catalogue tables.
+I chose Python because it gave me direct control over incremental loading, batch processing and error handling. SQLAlchemy manages database connections and transactions, while pandas handles the smaller catalogue tables.
 
-This approach allowed me to process large tables in batches of
-500 rows, track changes using watermarks, prevent duplicate records
-through upserts and recover from failed runs without advancing
-the watermarks prematurely.
+This approach allowed me to process large tables in batches of 500 rows, track changes using watermarks, prevent duplicate records through upserts and recover from failed runs without advancing the watermarks prematurely.
 
 ## Run locally
 
