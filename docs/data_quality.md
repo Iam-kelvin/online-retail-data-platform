@@ -1,59 +1,32 @@
-# Data Quality Report
+# Retail data quality report
 
-## 1. Overview
+The 15 December 2026 snapshot covered seven source tables, including 1,500 orders, 3,651 order lines and 1,583 payment attempts. The pipeline preserves the source values in PostgreSQL staging. The dbt views clean and flag records for analysis.
 
-The source database was explored using Python and PostgreSQL to identify inconsistencies, missing values duplicate records and invalid numerical values before loading the data into the warehouse.
+## Findings and treatment
 
-## 2. Source Data Summary
+| Finding | How the warehouse handles it |
+| --- | --- |
+| Among 310 customers, 15 lacked an email and 12 lacked a phone number. Ten email addresses appeared against multiple customer IDs. | `stg_customers` trims contact details, lowercases email and converts blank strings to nulls. It flags missing and shared details. Each customer keeps a separate identity based on `customer_id`. |
+| Five order lines had invalid quantities. | `stg_order_items` flags missing or nonpositive quantities and sets them to null. The lines remain in the fact table but contribute no revenue. An order with an invalid line is marked `uncheckable` for reconciliation. |
+| One order had a negative total. | `stg_orders` flags the total and sets it to null. The order stays available for review. Valid lines can still contribute to sales under the revenue rule below. |
+| The source used both `complete` (68 orders) and `completed` (891 orders). | `int_order_summary` keeps the original status label alongside a standardised `completed` status for all 959 orders. |
+| 99 orders had multiple payment attempts. | `fact_payments` keeps each distinct `payment_id`. The order summary groups attempts by order before joining them to line totals, so retries cannot multiply sales. |
+| 14 completed orders and 2 shipped orders had no recorded payment attempt. | The order summary records zero attempts. No payment rows are invented. A missing payment record alone cannot establish whether the customer paid. |
 
-| Table | Record Count |
-| Customers | 310 |
-| Categories | 8 |
-| Addresses | 465 |
-| Products | 48 |
-| Orders | 1,500 |
-| Order Items | 3,651 |
-| Payments | 1,583 |
-| Total | 7,565 |
+## Discounts and reconciliation
 
-## 3. Identified Data Quality Issues
+Treating a discount of 10 as 10% brought 1,025 of 1,028 eligible discounted orders within 0.01 of their recorded totals. This comparison required a usable order total and valid quantities, prices and discounts on every line.
 
-| Issue         | Count         | Proposed Solution |
-| Missing emails | 15 | Convert empty values to NULL |
-| Missing phone numbers | 12 | Standardize missing values to NULL |
-| Duplicate email groups | 10 | Normalize emails and investigate duplicates |
-| Orders with multiple payments | 99 | Investigate payment retries and retain valid attempts |
-| Invalid quantities | 5 | Flag affected records for validation |
-| Negative order totals | 1 | Investigate possible refunds or data entry errors |
+| Order ID | Recorded total | Discounted lines | Difference | Successful payment |
+| ---: | ---: | ---: | ---: | ---: |
+| 200 | 51,750 | 50,250 | 1,500 | 51,750 |
+| 800 | 70,975 | 69,475 | 1,500 | None recorded |
+| 1000 | 75,000 | 73,500 | 1,500 | 75,000 |
 
-## 4. Payment Status Distribution
+Rounding by unit, line or order gave the same results for these three orders. The cause of each 1,500 difference remains unknown. The warehouse retains the gap in `int_order_summary.order_gap` for investigation and leaves it out of product revenue. Order 800 was cancelled.
 
-| Status | Count |
-|---|---:|
-| Successful | 1,222 |
-| Failed | 217 |
-| Pending | 85 |
-| Refunded | 59 |
-| Total | 1,583 |
+**Revenue rule.** Merchandise revenue sums valid discounted lines on completed orders with no recorded refund. It can include completed orders without a payment record. Use the payment fact separately to analyse recorded collections.
 
-Successful payments accounted for approximately 77.20% of all payment records.
+## Validation
 
-## 5. Data Cleaning Strategy
-
-The original source data will be preserved in the staging layer. Cleaning and standardization will be performed using dbt staging models before building the analytics tables.
-
-Records with questionable numerical values will be flagged for investigation. Customer records will be identified using customer IDs rather than email addresses alone.
-
-## 6. Tools Used
-
-- Python
-- PostgreSQL
-- Supabase
-- Psycopg2
-- SQL
-
-## 7. Validation Script
-
-The data quality checks can be reproduced by running:
-
-    python src/data_quality.py
+All 81 dbt data tests passed. The order item fact retained all 3,651 lines. Staging and the payment fact agreed on all 1,583 attempts, with 1,222 successful, 217 failed, 85 pending and 59 refunded. Neither contained duplicate payment IDs. An unchanged incremental rerun inserted zero payment rows.
