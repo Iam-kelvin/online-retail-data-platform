@@ -1,0 +1,51 @@
+version: 2
+
+models:
+  - name: dim_customers
+    description: One row per customer ID. Shared emails do not merge customer accounts.
+    columns:
+      - name: customer_key
+        description: Stable surrogate key based on the source customer ID.
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_id
+        data_tests:
+          - unique
+          - not_null
+      - name: is_email_shared
+        description: True when multiple customer IDs share a normalized nonblank email.
+
+  - name: dim_products
+    description: One row per product ID with its current category and pricing.
+    columns:
+      - name: product_key
+        description: Stable surrogate key based on the source product ID.
+        data_tests:
+          - unique
+          - not_null
+      - name: product_id
+        data_tests:
+          - unique
+          - not_null
+      - name: catalog_unit_price
+        description: Current catalogue price. Use the order line price for historical sales.
+
+  - name: dim_date
+    description: >
+      One row per day from the earliest to latest customer signup, order,
+      payment creation or payment date. Timestamps use Africa/Lagos time.
+    columns:
+      - name: date_key
+        description: Integer calendar key in YYYYMMDD format.
+        data_tests:
+          - unique
+          - not_null
+      - name: calendar_date
+        data_tests:
+          - unique
+          - not_null
+      - name: month_start
+        description: First day of the month for chronological grouping across years.
+      - name: day_of_week
+        description: ISO weekday numbered from Monday (1) to Sunday (7).

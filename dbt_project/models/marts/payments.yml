@@ -1,0 +1,72 @@
+version: 2
+
+models:
+  - name: fact_payments
+    description: >
+      One row per payment attempt. Count every attempt in the denominator
+      for payment success rates. Multiple attempts may share an order ID.
+      Incremental builds compare the current rows with the stored rows and
+      replace only new or changed payment IDs. This scans the local data and
+      catches changes to order links even when the payment timestamp is unchanged.
+      Missing source IDs trigger a test failure and require investigation.
+    columns:
+      - name: payment_id
+        description: Unique identifier for a payment attempt.
+        data_tests:
+          - not_null
+          - unique
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
+      - name: customer_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_key
+      - name: geography_key
+        description: Shipping location of the order when available.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_geography')
+                field: geography_key
+      - name: attempt_date_key
+        description: Local date the payment attempt was created in Africa/Lagos.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: paid_date_key
+        description: Local date derived from paid_at. Null when paid_at is absent.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: payment_method
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['bank_transfer', 'card', 'pay_on_delivery', 'ussd', 'wallet']
+      - name: payment_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['successful', 'pending', 'failed', 'refunded']
+      - name: is_successful
+        description: True only for attempts whose current status is successful.
+        data_tests:
+          - not_null
+      - name: amount
+        description: Amount on the attempt. Includes failed and pending attempts.
+      - name: updated_at
+        description: Last update timestamp on the source payment.

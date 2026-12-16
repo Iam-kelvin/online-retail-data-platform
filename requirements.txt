@@ -1,1 +1,6 @@
-pandasecho SQLAlchemyecho psycopg2-binaryecho python-dotenvecho dbt-postgres
+pandas>=2.2,<3
+SQLAlchemy>=2.0,<3
+psycopg2-binary>=2.9,<3
+python-dotenv==1.2.4
+dbt-core==1.12.8
+dbt-postgres==1.11.0

@@ -1,0 +1,81 @@
+version: 2
+
+models:
+  - name: stg_customers
+    description: One row per customer ID. Customers who share an email remain separate.
+    columns:
+      - name: is_email_shared
+        description: True when more than one customer has the same nonblank email after trimming and lowercasing.
+
+  - name: stg_addresses
+    description: One row per address. The uppercase state key supports region mapping.
+    columns:
+      - name: customer_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_customers')
+                field: customer_id
+
+  - name: stg_categories
+    description: One row per category with whitespace trimmed from the name and description.
+
+  - name: stg_products
+    description: One row per product. Missing or nonpositive catalogue prices are flagged and returned as null.
+    columns:
+      - name: category_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_categories')
+                field: category_id
+
+  - name: stg_orders
+    description: One row per order. Missing or negative totals are flagged and returned as null.
+    columns:
+      - name: customer_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_customers')
+                field: customer_id
+      - name: shipping_address_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_addresses')
+                field: address_id
+
+  - name: stg_order_items
+    description: One row per order line. Missing or nonpositive quantities and unit prices are flagged and returned as null.
+    columns:
+      - name: order_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
+      - name: product_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_products')
+                field: product_id
+      - name: discount_pct
+        description: The original discount value before any revenue calculation.
+
+  - name: stg_payments
+    description: One row per payment attempt, including failed, pending and refunded attempts.
+    columns:
+      - name: order_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
+      - name: payment_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['successful', 'failed', 'pending', 'refunded']
