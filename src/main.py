@@ -9,6 +9,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.pool import NullPool
 
 ROOT = Path(__file__).resolve().parents[1]
+WAREHOUSE_NAME = "retail_dw"
 FULL = {
     "categories": "category_id, category_name, description, created_at, updated_at",
     "products": (
@@ -58,7 +59,7 @@ def connect(role):
 
     host, database = setting("HOST"), setting("NAME")
     if role == "WAREHOUSE":
-        if host not in ("localhost", "127.0.0.1", "::1") or database != "retail_dw":
+        if host not in ("localhost", "127.0.0.1", "::1") or database != WAREHOUSE_NAME:
             raise ValueError("The warehouse must be the local retail_dw database.")
     elif role != "SOURCE":
         raise ValueError("Unknown connection role.")
@@ -159,7 +160,7 @@ def load_changes(source, warehouse, table, previous, cutoff):
 
 def run_pipeline():
     with connect("WAREHOUSE") as warehouse, warehouse.begin():
-        if warehouse.scalar(text("SELECT current_database()")) != "retail_dw":
+        if warehouse.scalar(text("SELECT current_database()")) != WAREHOUSE_NAME:
             raise PipelineError("Wrong destination database.")
         warehouse.execute(text("SET LOCAL lock_timeout = '10s'"))
         marks = {row.table_name: row for row in warehouse.execute(text(
