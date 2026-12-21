@@ -9,6 +9,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.pool import NullPool
 
 ROOT = Path(__file__).resolve().parents[1]
+WAREHOUSE_NAME = "retail_dw"
 FULL = {
     "categories": "category_id, category_name, description, created_at, updated_at",
     "products": (
@@ -58,7 +59,7 @@ def connect(role):
 
     host, database = setting("HOST"), setting("NAME")
     if role == "WAREHOUSE":
-        if host not in ("localhost", "127.0.0.1", "::1") or database != "retail_dw":
+        if host not in ("localhost", "127.0.0.1", "::1") or database != WAREHOUSE_NAME:
             raise ValueError("The warehouse must be the local retail_dw database.")
     elif role != "SOURCE":
         raise ValueError("Unknown connection role.")
@@ -113,7 +114,7 @@ def upsert_statement(table):
     )
 
 
-def load_changes(source, warehouse, table, previous):
+def load_changes(source, warehouse, table, previous, cutoff):
     columns = INCREMENTAL[table]
     key = columns.split(", ")[0]
     query = f"SELECT {columns} FROM shop.{table}"
@@ -127,6 +128,7 @@ def load_changes(source, warehouse, table, previous):
     latest = previous
     count = 0
     batches = 0
+    future_rows = 0
 
     with source.execute(statement, params) as result:
         for batch in result.mappings().partitions(BATCH_SIZE):
@@ -134,40 +136,57 @@ def load_changes(source, warehouse, table, previous):
                 raise PipelineError(f"Missing updated_at in shop.{table}. Check the source.")
             rows = [dict(row) for row in batch]
             warehouse.execute(upsert, rows)
-            latest = rows[-1]["updated_at"]
+            future_rows += sum(row["updated_at"] > cutoff for row in rows)
+            latest = min(rows[-1]["updated_at"], cutoff)
             count += len(rows)
             batches += 1
 
     logging.info("shop.%s read=%d batches=%d", table, count, batches)
+    if future_rows:
+        logging.warning(
+            "shop.%s future_rows=%d watermark capped at %s",
+            table, future_rows, cutoff.isoformat(),
+        )
     warehouse.execute(
         text(
             "UPDATE etl.watermarks SET last_updated_at = :latest, "
+            "source_cutoff = :cutoff, "
             "last_success_at = clock_timestamp() WHERE table_name = :table"
         ),
-        {"latest": latest, "table": table},
+        {"latest": latest, "cutoff": cutoff, "table": table},
     )
     return count
 
 
 def run_pipeline():
     with connect("WAREHOUSE") as warehouse, warehouse.begin():
-        if warehouse.scalar(text("SELECT current_database()")) != "retail_dw":
+        if warehouse.scalar(text("SELECT current_database()")) != WAREHOUSE_NAME:
             raise PipelineError("Wrong destination database.")
         warehouse.execute(text("SET LOCAL lock_timeout = '10s'"))
-        marks = dict(warehouse.execute(text(
-            "SELECT table_name, last_updated_at FROM etl.watermarks "
+        marks = {row.table_name: row for row in warehouse.execute(text(
+            "SELECT table_name, last_updated_at, source_cutoff FROM etl.watermarks "
             "ORDER BY table_name FOR UPDATE"
-        )).all())
+        ))}
         if not INCREMENTAL.keys() <= marks.keys():
             raise PipelineError("Missing watermark rows. Run sql/watermarks.sql in retail_dw.")
 
         with connect("SOURCE") as source, source.begin():
             source.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
             source.execute(text("SET LOCAL TIME ZONE 'UTC'"))
+            cutoff = source.scalar(text("SELECT CURRENT_TIMESTAMP"))
+            logging.info("Source transaction cutoff=%s", cutoff.isoformat())
             counts = {}
             for table in INCREMENTAL:
-                logging.info("Incremental load for %s", table)
-                counts[table] = load_changes(source, warehouse, table, marks[table])
+                mark = marks[table]
+                previous = mark.last_updated_at
+                if previous is not None and (
+                    mark.source_cutoff is None
+                    or previous > mark.source_cutoff
+                    or previous > cutoff
+                ):
+                    logging.warning("Replaying shop.%s to repair an unverified watermark", table)
+                    previous = None
+                counts[table] = load_changes(source, warehouse, table, previous, cutoff)
             logging.info("Full refresh of categories and products")
             counts.update(refresh_catalog(source, warehouse))
 

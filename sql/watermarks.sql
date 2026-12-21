@@ -16,6 +16,9 @@ CREATE TABLE IF NOT EXISTS etl.watermarks (
     last_success_at TIMESTAMPTZ
 );
 
+ALTER TABLE etl.watermarks
+    ADD COLUMN IF NOT EXISTS source_cutoff TIMESTAMPTZ;
+
 INSERT INTO etl.watermarks (table_name)
 VALUES
     ('customers'),
@@ -27,6 +30,6 @@ ON CONFLICT (table_name) DO NOTHING;
 
 COMMIT;
 
-SELECT table_name, last_updated_at, last_success_at
+SELECT table_name, last_updated_at, last_success_at, source_cutoff
 FROM etl.watermarks
 ORDER BY table_name;

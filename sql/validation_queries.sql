@@ -33,10 +33,18 @@ SELECT
     CASE
         WHEN c.table_name IN ('categories', 'products') THEN 'N/A'
         WHEN w.last_success_at IS NOT NULL
-         AND w.last_updated_at = c.latest_update THEN 'OK'
+         AND w.source_cutoff IS NOT NULL
+         AND (
+             (c.total_rows = 0 AND w.last_updated_at IS NULL)
+             OR (c.latest_update IS NOT NULL
+                 AND w.last_updated_at = LEAST(c.latest_update, w.source_cutoff))
+         ) THEN 'OK'
         ELSE 'CHECK'
     END AS watermark_status,
-    SUM(c.total_rows) OVER () AS all_rows
+    SUM(c.total_rows) OVER () AS all_rows,
+    c.latest_update AS latest_staged,
+    w.last_updated_at AS saved_watermark,
+    w.source_cutoff
 FROM counts AS c
 LEFT JOIN etl.watermarks AS w ON w.table_name = c.table_name
 ORDER BY c.table_name;
