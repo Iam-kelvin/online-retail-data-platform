@@ -13,6 +13,14 @@ The 15 December 2026 snapshot covered seven source tables, including 1,500 order
 | 99 orders had multiple payment attempts. | `fact_payments` keeps each distinct `payment_id`. The order summary groups attempts by order before joining them to line totals, so retries cannot multiply sales. |
 | 14 completed orders and 2 shipped orders had no recorded payment attempt. | The order summary records zero attempts. No payment rows are invented. A missing payment record alone cannot establish whether the customer paid. |
 
+## Future-dated order items
+
+The project review flagged 15 rows in `shop.order_items` with future `updated_at` values. The original loader saved the largest timestamp it read. A timestamp ahead of the source clock could cause the next load to skip genuine changes made before that time.
+
+The loader now captures the source transaction start time once per run. For each incremental table it caps the watermark at that time, preserves the original timestamps in staging and logs the number of future-dated rows when present. Those rows can be read again until the source clock catches up. Upserts by primary key prevent duplicate records.
+
+On 21 December 2026 the first corrected load reread all five incremental tables to recover any missed changes. Staging held 3,651 order items with no duplicate IDs. The latest order item update was 13 December, earlier than the 21 December cutoff, so no rows were future-dated on that run. The next run read zero rows from all five incremental tables.
+
 ## Discounts and reconciliation
 
 Treating a discount of 10 as 10% brought 1,025 of 1,028 eligible discounted orders within 0.01 of their recorded totals. This comparison required a usable order total and valid quantities, prices and discounts on every line.
